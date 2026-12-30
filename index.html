@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Marl's Pond</title>
+<meta name="claude:search" content="A two-player strategy board game in 3D claymation. You sit across a clay table from Marl, an axolotl mage played by the computer or by a friend, gather pebble, leaf and pond tokens, and buy animal cards. Token drafting, engine building, stop-motion plasticine look.">
+<style>
+@font-face{font-family:Grandstander;src:url(fonts/grandstander.woff2) format("woff2");font-weight:100 900}@font-face{font-family:Nunito;src:url(fonts/nunito.woff2) format("woff2");font-weight:200 1000}
+:root{--sand:#f3e4c4;--sand2:#e4cfa4;--ink:#33261f;--rust:#bf4427;--moss:#4f7a37;--pond:#1f5a63;--gold:#ffc21f}
+*{box-sizing:border-box;min-width:0}html,body{height:100%}
+body{margin:0;background:#2b4a45;color:var(--ink);color-scheme:light;font:700 16px/1.4 Nunito,system-ui,sans-serif;overflow:hidden}
+h1,h2,b,button,.n{font-family:Grandstander,"Trebuchet MS",sans-serif;font-weight:800}h1,h2,p{margin:0}
+button{font-size:16px;color:var(--ink);border:0;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.btn{min-height:44px;padding:8px 16px 5px;border-radius:16px;background:#fff7e4;box-shadow:0 4px 0 #b99a63;touch-action:manipulation}
+.btn:active{transform:translateY(3px);box-shadow:0 1px 0 #b99a63}.hide .held{visibility:hidden}.btn.can{outline:3px solid var(--gold)}.btn.go{background:var(--rust);color:#fff;box-shadow:0 4px 0 #7f2913}
+.btn:disabled{opacity:.5;cursor:default}:focus-visible{outline:4px solid var(--gold);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+#app{display:grid;grid-template-rows:auto minmax(0,1fr) 64px auto;height:100dvh}
+.side{display:grid;gap:6px 18px;align-items:center;background:var(--sand);padding:8px 16px}
+#rival{grid-template-columns:auto auto minmax(0,1fr) auto;background:var(--pond);color:#fdf3dc}
+#you{grid-template-columns:auto minmax(0,1fr) auto}
+.who{font:800 20px/1.1 Grandstander,sans-serif}.goals{display:flex;gap:14px}.goal{display:flex;align-items:center;gap:5px;white-space:nowrap;font-size:14px}.goal .n{font-size:22px;line-height:1;padding-top:4px}
+.goal svg{width:20px;height:20px;flex:none}
+.toks{display:flex;gap:6px;flex-wrap:nowrap}.tok{position:relative;display:flex;align-items:center;gap:3px;flex:0 1 92px;border-radius:14px;padding:3px 7px;background:#0002}
+.tok img{width:34px;height:34px}.tok .n{font-size:22px;padding-top:4px}.tok i{font:800 14px/20px Grandstander,sans-serif;margin-inline-start:auto;padding:2px 6px 0;border-radius:9px;background:#fff7e4;color:var(--ink)}.tok.nil{opacity:.55}
+#rival .tok{background:#ffffff1c;padding:1px 6px;flex-basis:76px}#rival .tok img{width:26px;height:26px}#rival .tok .n{font-size:18px}#rival .tok i{font-size:13px;padding-inline:5px}
+.held{display:flex;gap:6px;align-items:center}.held button{padding:0;border-radius:8px;overflow:hidden;height:66px;line-height:0;background:none;box-shadow:0 3px 0 #b99a63}.held button.can{box-shadow:0 0 0 3px var(--gold)}.held canvas{height:100%;width:auto;display:block}.held span{font-size:14px;max-width:8em}
+.tools{display:flex;gap:8px}.tools .btn{padding-inline:12px;font-size:14px}
+#stage{position:relative;overflow:hidden;background:#a8d3c4}#clay{position:absolute;inset:0;width:100%;height:100%;display:block}
+#hits button{position:absolute;background:none;border-radius:10px;padding:0;touch-action:manipulation}#hits button:disabled{cursor:default}
+#bar{display:flex;align-items:center;justify-content:center;gap:12px;background:var(--moss);color:#fff;padding:6px 16px 10px;font-size:18px;line-height:1.2}#bar .btn{flex:none}
+#bubble{position:absolute;transform:translate(0,-50%);background:#fff7e4;border-radius:18px;padding:8px 14px 6px;max-width:250px;font:700 16px/1.25 Grandstander,sans-serif;box-shadow:0 4px 0 #0002;transition:opacity .2s;pointer-events:none}
+#bubble::before{content:"";position:absolute;left:-9px;top:50%;margin-top:-9px;border:9px solid transparent;border-left:0;border-right-color:#fff7e4}
+dialog{border:0;border-radius:28px;background:var(--sand);color:var(--ink);padding:22px;width:min(560px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:auto;box-shadow:0 8px 0 #b99a63,0 24px 60px #0007}
+dialog::backdrop{background:#12302ecc}dialog h2{font-size:30px;line-height:1.05;margin-bottom:8px}dialog p+p,dialog ul{margin-top:8px}dialog ul{margin-bottom:0;padding-inline-start:20px}
+.row{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}.sheet{display:grid;grid-template-columns:200px minmax(0,1fr);gap:20px}.sheet canvas{width:100%;border-radius:14px}
+.pick{display:flex;gap:12px;flex-wrap:wrap;margin-top:14px}.pick button{background:#fff7e4;border-radius:18px;padding:10px;box-shadow:0 4px 0 #b99a63;min-width:84px}.pick img{width:56px;height:56px;display:block;margin:auto}.pick canvas{width:108px;display:block;border-radius:8px;margin-bottom:6px}
+.fan{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}.fan canvas{width:64px;border-radius:6px}
+#load{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:14px;background:#a8d3c4;text-align:center;padding:20px;transition:opacity .4s}#load h1{font-size:52px;line-height:1.02}#load img{width:92px}
+@media(max-width:1020px){.tok{flex-basis:78px;padding-inline:4px}.held span{display:none}}
+@media(max-width:760px){
+ .side{padding:6px 8px;gap:5px 10px}#rival{grid-template-columns:auto minmax(0,1fr) auto}#rival .toks{grid-column:1/-1;grid-row:2}#rival .tools{grid-row:1;grid-column:3}.goals{gap:9px;justify-content:center}.goal{font-size:13px;gap:3px}.goal .n{font-size:18px}.goal svg{width:16px;height:16px}.who{font-size:17px}
+ #you{grid-template-columns:minmax(0,1fr) auto}#you .toks{grid-column:1/-1;grid-row:2}#you .id{display:flex;gap:10px;align-items:center}
+ .toks{gap:3px}.tok,#rival .tok{flex:1 1 0;flex-wrap:wrap;justify-content:center;gap:0 2px;padding:2px 1px}.tok img,#rival .tok img{width:23px;height:23px}.tok .n,#rival .tok .n{font-size:17px}.tok i,#rival .tok i{margin:0;font-size:13px;line-height:16px;padding:1px 4px 0}
+ .held{display:none!important}.tools .btn{padding-inline:9px}#bar{padding:4px 8px 8px;gap:8px;font-size:15px}#bar .btn{padding-inline:11px;font-size:15px}#bubble{font-size:14px;max-width:112px;padding:6px 9px 4px;line-height:1.15}
+ .sheet{grid-template-columns:118px minmax(0,1fr);gap:14px}dialog{padding:18px}dialog h2{font-size:25px}}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.162.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.162.0/examples/jsm/"}}</script>
+</head><body>
+<div id="app">
+ <section class="side" id="rival" aria-label="Marl, your rival"></section>
+ <main id="stage"><canvas id="clay" role="img" aria-label="A clay table with a pond of tokens, rows of animal cards and Marl the axolotl mage facing you"></canvas>
+  <div id="hits"></div><div id="bubble" hidden></div>
+  <div id="load"><img src="img/tokR.webp" alt=""><h1>Marl's Pond</h1><p id="note">Rolling out the clay…</p></div></main>
+ <div id="bar" aria-live="polite"></div>
+ <section class="side" id="you" aria-label="Your side"></section>
+</div>
+<dialog id="dlg"></dialog>
+<script type="module" src="js/main.js"></script>
+</body></html>
