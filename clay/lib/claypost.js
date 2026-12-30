@@ -44,10 +44,10 @@ const TILT = {
 };
 
 const FINISH = {
-  uniforms: { tDiffuse: { value: null }, uVignette: { value: 0.28 }, uGrain: { value: 0.035 }, uSeed: { value: 0 }, uClear: { value: 0 }, uFlipY: { value: 0 }, uRes: { value: new THREE.Vector2(1, 1) } },
+  uniforms: { tDiffuse: { value: null }, uVignette: { value: 0.28 }, uGrain: { value: 0.035 }, uSmooth: { value: 1 }, uSeed: { value: 0 }, uClear: { value: 0 }, uFlipY: { value: 0 }, uRes: { value: new THREE.Vector2(1, 1) } },
   vertexShader: /* glsl */`uniform float uFlipY; varying vec2 vUv; void main(){ vUv = uFlipY > 0.5 ? vec2(uv.x, 1.0 - uv.y) : uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
   fragmentShader: /* glsl */`
-    uniform sampler2D tDiffuse; uniform float uVignette; uniform float uGrain; uniform float uSeed; uniform float uClear; uniform float uFlipY; uniform vec2 uRes;
+    uniform sampler2D tDiffuse; uniform float uVignette; uniform float uGrain; uniform float uSmooth; uniform float uSeed; uniform float uClear; uniform float uFlipY; uniform vec2 uRes;
     varying vec2 vUv;
     float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233)) + uSeed) * 43758.5453); }
     float luma(vec4 c){ return dot(c.rgb, vec3(0.299, 0.587, 0.114)); }
@@ -66,7 +66,7 @@ const FINISH = {
       float f = luma(far); return f < lo || f > hi ? near : far;
     }
     void main(){
-      vec4 c = uClear > 0.5 ? texture2D(tDiffuse, vUv) : smoothed();
+      vec4 c = uClear > 0.5 || uSmooth < 0.5 ? texture2D(tDiffuse, vUv) : smoothed();
       vec2 q = vUv - 0.5; q.x *= uRes.x / uRes.y;
       c.rgb *= 1.0 - uVignette * smoothstep(0.35, 1.05, length(q));
       c.rgb += (h(floor(vUv * uRes)) - 0.5) * uGrain;
@@ -78,7 +78,7 @@ const FINISH = {
 
 // Returns { composer, render(frame), set(opts) }. focus: screen height of the sharp band (0 bottom, 1 top).
 // blur: 0 switches the lens off; 2.5 is a believable macro lens; 5 is a strong toy-model look.
-export function clayLens(renderer, scene, camera, { focus = 0.45, band = 0.16, blur = 2.5, vignette = 0.28, grain = 0.03, clear = false, samples = 4 } = {}) {
+export function clayLens(renderer, scene, camera, { focus = 0.45, band = 0.16, blur = 2.5, vignette = 0.28, grain = 0.03, smooth = true, clear = false, samples = 4 } = {}) {
   const size = renderer.getSize(new THREE.Vector2());
   let pr = renderer.getPixelRatio();
   const gl2 = renderer.capabilities.isWebGL2;
@@ -166,6 +166,7 @@ export function clayLens(renderer, scene, camera, { focus = 0.45, band = 0.16, b
     if (o.vignette != null) f.uniforms.uVignette.value = o.vignette;
     if (o.grain != null) f.uniforms.uGrain.value = o.grain;
   };
+  f.uniforms.uSmooth.value = smooth ? 1 : 0;      // Marl's Pond: off, so the numbers on the cards stay crisp
   set({ focus, band, blur, vignette, grain });
   // Call after renderer.setSize / setPixelRatio.
   const setSize = () => {

@@ -20,7 +20,7 @@
 import * as THREE from 'three';
 import { createStage } from '../lib/claystage.js';
 
-export async function mountStage({ scene, canvas, params = new URLSearchParams(), overrides: extra = {}, note = null, button = null, pixelRatio = 2, maxPixels = 2.2e6, keys = !canvas, clear = false } = {}) {
+export async function mountStage({ scene, canvas, params = new URLSearchParams(), overrides: extra = {}, note = null, button = null, pixelRatio = 2, maxPixels = 2.2e6, sharp = 0.55, keys = !canvas, clear = false } = {}) {
   const mod = typeof scene === 'string' ? await import(new URL(scene, document.baseURI).href) : scene;
   const fullPage = !canvas;
   if (!canvas) { canvas = document.createElement('canvas'); document.body.prepend(canvas); }
@@ -31,6 +31,8 @@ export async function mountStage({ scene, canvas, params = new URLSearchParams()
     const [w, h] = size();
     return Math.min(window.devicePixelRatio || 1, pixelRatio, Math.sqrt(maxPixels / Math.max(1, w * h))) * quality;
   };
+  // Marl's Pond: never below `sharp` of full resolution, nor below one drawn pixel per CSS pixel.
+  const floor = () => Math.min(1, Math.max(sharp, quality / dpr()));
   renderer.setPixelRatio(dpr());
   renderer.setSize(...size(), false);
 
@@ -78,7 +80,7 @@ export async function mountStage({ scene, canvas, params = new URLSearchParams()
       if (!document.hidden && now - drawnAt < 1000) late.push(now - drawnAt > 45);
       drawnAt = 0;
       if (late.length >= 8) {
-        if (late.filter(Boolean).length >= 5 && quality > 0.56) { quality = Math.max(0.55, quality * 0.8); fit(); }
+        if (late.filter(Boolean).length >= 5 && quality > floor() + 0.01) { quality = Math.max(floor(), quality * 0.85); fit(); }
         late = [];
       }
     }

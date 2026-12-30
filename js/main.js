@@ -229,7 +229,7 @@ async function boot() {
   try {
     await art.loadArt();
     g = old?.g ? new Game(0, old.g) : new Game(7); view = { choose() {}, afford() {}, showElders() {}, hover() {} }; paint();
-    stage = await mountStage({ scene: table, canvas: $('#clay'), overrides: { art }, maxPixels: 2.4e6 });
+    stage = await mountStage({ scene: table, canvas: $('#clay'), overrides: { art }, maxPixels: 4.2e6, sharp: 0.75 });
   } catch (e) { $('#note').textContent = `The 3D table could not start here (${e.message}). Try a browser with WebGL turned on.`; return; }
   view = stage.live; view.sync(g, null, true); stage.play(); $('#load').style.opacity = 0; setTimeout(() => $('#load').remove(), 450);
   place(); new ResizeObserver(() => requestAnimationFrame(place)).observe($('#stage')); hot?.snapshot?.(() => ({ g, level, muted, vs, seat, net }));

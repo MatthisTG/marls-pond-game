@@ -6,7 +6,8 @@ import { SPIRAL } from './logic.js';
 
 const SKY = 0xa8d3c4;
 export const meta = { size: [1280, 640], fps: 12, seconds: 6, loop: false, still: 0, light: 'morning',
-  set: { backdrop: SKY, size: 10, back: 5.2, shadowSize: 7.6 }, lens: { focus: 0.44, band: 0.52, blur: 1.3, vignette: 0.16, grain: 0.02 } };
+  set: { backdrop: SKY, size: 10, back: 5.2, shadowSize: 7.6 }, fastClay: true,
+  lens: { blur: 0, smooth: false, vignette: 0.16, grain: 0.012 } }      // no lens blur: the cards have to be read;
 
 const PITCH = 0.82, CW = 0.98, CH = CW * 500 / 360, STEP = 1.1, ROWZ = { 3: -1.62, 2: 0, 1: 1.62 }, TILT = 0.5;
 
