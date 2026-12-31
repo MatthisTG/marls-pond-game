@@ -6,6 +6,10 @@ A two-player strategy game on a 3D clay table. Gather pebbles, leaves and dew fr
 - **On one device:** pass it back and forth.
 - **Against Marl:** the axolotl mage, gentle or sly.
 
+## Controls
+
+Left click goes in: it picks up a token or a card, or zooms in on a tray, the pond or the cards. Right click goes back: it puts the thing down, or zooms out. Escape does the same as a right click. On a touch screen, tap to go in and use the Back button.
+
 ## Run it
 
 It is a static site with no build step. Serve the folder over http, for example `python3 -m http.server`, and open it. On GitHub Pages, publish the `main` branch from the root folder.
