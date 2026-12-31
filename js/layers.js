@@ -1,4 +1,4 @@
-// The camera only changes when you zoom, so the still parts of the table are drawn once into a picture that keeps its depth.
+// The camera never moves, so the still parts of the table are drawn once into a picture that keeps its depth.
 // Each frame then costs one copy of that picture plus the pieces that can move (layer 1).
 export const MOVES = 1;
 export function layered({ THREE, renderer, scene, camera }) {

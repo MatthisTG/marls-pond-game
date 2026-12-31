@@ -121,7 +121,7 @@ export function build(ctx) {
   const now = (o) => pose(o.position.clone(), o.scale.x, o.quaternion.clone());
   const fly = (it, to, { dur = 0.6, wait = 0, arc = 1, then = null } = {}) => { anims = anims.filter((a) => a.it !== it); landed = landed.filter((x) => x !== it); loose(it.o, true); it.lift = 0; it.home = to; anims.push({ it, from: now(it.o), to, e: -wait, dur, arc, then }); };
   const rest = (it, to) => { anims = anims.filter((a) => a.it !== it); it.lift = 0; it.home = to; set(it.o, to); loose(it.o, false); };
-  function settleAll() { for (const it of everything()) if (it.where) rest(it, it.where()); anims = []; landed = []; }
+  function settleAll() { for (const it of everything()) if (it.where && !inSpread(it)) rest(it, it.where()); anims = []; landed = []; }
   const go = (it, at, where, o) => { const same = it.at === at; it.at = at; it.where = where; if (same && o !== null) return; if (o === null) rest(it, where()); else fly(it, where(), o); };
   const showFace = (it, key) => { if (it.key === key) return; it.key = key; it.o.userData.face.material = key[0] === 'b' ? material(key, () => art.back(+key[1])) : material(key, () => art.face(key)); if (!it.o.userData.loose) layers.touch(boxOf(it.o)); };
   const newCard = (id, key, from) => { const o = makeCard(key, () => (key[0] === 'b' ? art.back(+key[1]) : art.face(key))); scene.add(o); set(o, from); const it = { o, id, key, at: null, home: from, lift: 0 }; cards.set(id, it); return it; };
@@ -129,6 +129,7 @@ export function build(ctx) {
   const sync = (g, who = null, instant = false) => {
     if (who === 1) castAt = last;
     if (instant && picked) { if (picked.deck) { cards.delete(picked.it.id); scene.remove(picked.it.o); } picked = null; }
+    if (instant) spread = null;
     let n = 0; const step = (d = 0.09) => (instant ? null : { wait: n++ * d + (who === 1 ? 0.25 : 0) });
     // tokens: match what should be there with what is; the rest goes to the bag or comes out of it
     const want = [];
@@ -147,10 +148,11 @@ export function build(ctx) {
     });
     const keep = new Set(show.map((s) => s.id)), fresh = show.filter((s) => !cards.has(s.id) && s.at[1] === 'h' && !instant)[0];
     if (picked?.deck) { const it = picked.it; if (fresh && CARDS[fresh.id].level === picked.deck) { cards.delete(it.id); it.id = fresh.id; it.at = null; cards.set(fresh.id, it); picked = null; } }
-    for (const [id, it] of cards) if (!keep.has(id) && !(picked?.it === it)) { cards.delete(id); anims = anims.filter((a) => a.it !== it); loose(it.o, true); scene.remove(it.o); }
+    for (const [id, it] of cards) if (!keep.has(id) && picked?.it !== it && !inSpread(it)) { cards.delete(id); anims = anims.filter((a) => a.it !== it); loose(it.o, true); scene.remove(it.o); }
     for (const s of show) {
       const it = cards.get(s.id) ?? newCard(s.id, s.key, instant ? s.where() : slotPose(CARDS[s.id].level, -1));
       if (it.at !== s.at && picked?.it === it) picked = null;
+      if (inSpread(it)) { it.at = s.at; it.where = s.where; continue; }
       showFace(it, s.key); go(it, s.at, s.where, instant ? null : { wait: (s.at[0] === 'm' ? 0.45 : who === 1 ? 0.25 : 0), dur: 0.75, arc: 0.8 });
     }
     for (const l of [1, 2, 3]) deckG[l].children.forEach((c, k) => { const v = g.decks[l].length > k * 4; if (c.visible !== v) { c.visible = v; layers.refresh(); } });
@@ -163,9 +165,9 @@ export function build(ctx) {
 
   // ---- picking a card: it comes up to you, and goes back where it was
   const near = () => {
-    const D = 3, at = tall ? [0, 0.42] : [-0.46, 0.02], share = tall ? 0.46 : 0.8, h = 2 * D * Math.tan(camera.fov * Math.PI / 360) * view[3], w = h * camera.aspect;
+    const D = 3, at = tall ? [0, 0.42] : [-0.3, 0.02], share = tall ? 0.32 : 0.42, h = 2 * D * Math.tan(camera.fov * Math.PI / 360), w = h * camera.aspect;
     const dir = V(at[0], at[1], 0.5).unproject(camera).sub(camera.position).normalize(), f = V(0, 0, -1).applyQuaternion(camera.quaternion);
-    return pose(camera.position.clone().addScaledVector(dir, D / dir.dot(f)), Math.min(share * h / CH, (tall ? 0.6 : 0.4) * w / CW), camera.quaternion.clone());
+    return pose(camera.position.clone().addScaledVector(dir, D / dir.dot(f)), Math.min(share * h / CH, (tall ? 0.5 : 0.22) * w / CW), camera.quaternion.clone());
   };
   const pick = (id) => {
     if (picked && picked.id !== id) { const p = picked; picked = null; if (p.deck) fly(p.it, slotPose(p.deck, -1), { dur: 0.35, arc: 0, then: () => { cards.delete(p.it.id); scene.remove(p.it.o); } }); else fly(p.it, p.it.where(), { dur: 0.4, arc: 0 }); }
@@ -173,14 +175,33 @@ export function build(ctx) {
     force = true;
   };
 
-  // ---- zooming crops the same picture, so nothing shifts in perspective. view is [x, y, width, height] of the whole.
-  let view = [0, 0, 1, 1];
-  const setView = (v) => { view = v; const W = 1e4 * camera.aspect, H = 1e4; if (v[2] > 0.999) camera.clearViewOffset(); else camera.setViewOffset(W, H, v[0] * W, v[1] * H, v[2] * W, v[3] * H); layers.refresh(); force = true; if (picked) { set(picked.it.o, near()); } };
-  // where things are on screen, as fractions of what is in view, for the buttons laid over them
+  // ---- looking through bought cards: the whole pile comes up to you in columns by colour, and goes back on its mat.
+  // list: [{ ids, ... }], one entry per column. Returns where each column stands, as fractions of the picture.
+  let spread = null, dark = 0;
+  const veil = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color: 0x0c2422, transparent: true, opacity: 0, depthWrite: false })); veil.layers.set(MOVES); veil.visible = false; scene.add(veil);
+  const inSpread = (it) => !!spread?.items.has(it);
+  const arrange = (cols) => {
+    const D = 3, h = 2 * D * Math.tan(camera.fov * Math.PI / 360), w = h * camera.aspect, per = tall ? 4 : 7, bands = Math.ceil(cols.length / per), STEPY = 0.25, top = tall ? 0.22 : 0.2, room = (0.96 - top) / bands, deep = Math.max(...cols.map((c) => c.length));
+    const ch = Math.min(0.44 * h, (room - (tall ? 0.075 : 0.09)) * h / (1 + STEPY * (deep - 1)), 0.94 * w / Math.min(per, cols.length) / 1.12 * CH / CW), k = ch / CH, cw = CW * k, f = V(0, 0, -1).applyQuaternion(camera.quaternion), right = V(1, 0, 0).applyQuaternion(camera.quaternion), up = V(0, 1, 0).applyQuaternion(camera.quaternion), poses = [], heads = [];
+    cols.forEach((c, i) => {
+      const b = (i / per) | 0, n = Math.min(per, cols.length - b * per), x = (i % per - (n - 1) / 2) * cw * 1.12, y0 = (0.5 - top - b * room) * h;
+      heads.push({ x: 0.5 + x / w, y: 0.5 - y0 / h, w: cw / w });
+      c.forEach((_, j) => { const near = j * 0.1 * k, z = 1 - near / D; poses.push(pose(camera.position.clone().addScaledVector(f, D - near).addScaledVector(right, x * z).addScaledVector(up, (y0 - ch / 2 - j * STEPY * ch) * z), k * z, camera.quaternion.clone())); });
+    });
+    veil.position.copy(camera.position).addScaledVector(f, D + 0.4); veil.quaternion.copy(camera.quaternion); veil.scale.set(w * 1.3, h * 1.3, 1);
+    return { poses, heads };
+  };
+  const look = (p, cols) => {
+    if (spread) { const old = spread; spread = null; let n = 0; for (const it of old.items) { const back = it.at && cards.get(it.id) === it, o = { wait: n++ * 0.015, dur: 0.4, arc: 0 }; if (back) fly(it, it.where(), o); else fly(it, denPose(old.p, 0), { ...o, then: () => { if (cards.get(it.id) === it) cards.delete(it.id); scene.remove(it.o); } }); } }
+    if (p == null || !cols?.length) { force = true; return null; }
+    const a = arrange(cols), items = cols.flat().map((id) => cards.get(id) ?? newCard(id, id, denPose(p, 0))); spread = { p, cols, items: new Set(items) };
+    items.forEach((it, i) => { showFace(it, it.id); fly(it, a.poses[i], { wait: i * 0.02, dur: 0.45, arc: 0 }); }); force = true; return a.heads;
+  };
+  // where things are on screen, as fractions of the picture, for the buttons laid over them
   const spots = () => {
     camera.updateMatrixWorld(); scene.updateMatrixWorld(true);
     const out = {}, e = PITCH / 2, B = board.position, flat = (x0, x1, z0, z1, y = 0.2) => rectOf([V(x0, y, z0), V(x1, y, z0), V(x0, y, z1), V(x1, y, z1)]);
-    const card = (h, grow = 1) => rectOf([[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([x, y]) => V(x * CW / 2 * grow, y * CH / 2 * grow, 0).multiplyScalar(h.s).applyQuaternion(h.q).add(h.p)));
+    const card = (h) => rectOf([[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([x, y]) => V(x * CW / 2, y * CH / 2, 0).multiplyScalar(h.s).applyQuaternion(h.q).add(h.p)));
     const join = (...r) => [Math.min(...r.map((x) => x[0])), Math.min(...r.map((x) => x[1])), Math.max(...r.map((x) => x[2])), Math.max(...r.map((x) => x[3]))];
     for (let i = 0; i < 25; i++) { const c = cell(i).add(B); out['t' + i] = flat(c.x - e, c.x + e, c.z - e, c.z + e, 0.25); }
     for (const l of [1, 2, 3]) { out['d' + l] = card(slotPose(l, -1)); for (let i = 0; i < { 1: 5, 2: 4, 3: 3 }[l]; i++) out[`m${l}${i}`] = card(slotPose(l, i)); }
@@ -189,14 +210,12 @@ export function build(ctx) {
       const t = trays[p].tok, s = t.scale.x, T = t.position;
       KINDS.forEach((k, i) => { const x = T.x + (i - 3) * LANE * s; out[p + k] = flat(x - LANE / 2 * s, x + LANE / 2 * s, T.z - 0.74 * s, T.z + 0.78 * s); });
       for (const i of [0, 1, 2]) out[`${p}h${i}`] = card(handPose(p, i));
-      out[p + 'den'] = card(denPose(p, 1)); out['z' + p + 'tok'] = flat(T.x - 2.25 * s, T.x + 2.25 * s, T.z - 0.8 * s, T.z + 0.8 * s); out['z' + p + 'hand'] = join(card(handPose(p, 0), 1.08), card(handPose(p, 2), 1.08));
+      out[p + 'den'] = card(denPose(p, 1)); 
     }
-    out.zpond = flat(B.x - half, B.x + half, B.z - half, B.z + half); out.zmarket = join(out.d1, out.d3, out.m14, out.elders);
+    
     const m = marl.root.position, k = marl.root.scale.x; out.zmage = rectOf([V(m.x - 1.1 * k, 0.9 * k, m.z), V(m.x + 1.1 * k, 2.95 * k, m.z)]);
     return out;
   };
-  // the view that shows one spot large
-  const focus = (name) => { const old = view; if (!name) return [0, 0, 1, 1]; setView([0, 0, 1, 1]); const r = spots()[name]; setView(old); const s = Math.min(1, Math.max(0.27, (r[2] - r[0]) * 1.1, (r[3] - r[1]) * 1.16)), c = (a, b) => Math.min(1 - s, Math.max(0, (a + b - s) / 2)); return [c(r[0], r[2]), c(r[1], r[3]), s, s]; };
 
   // the elders stand as one small fan of cards at the end of the top row
   const elders = new THREE.Group(); elders.position.copy(slot(3, 3)); elders.position.x += STEP / 2; market.add(elders);
@@ -207,15 +226,16 @@ export function build(ctx) {
   ctx.renderer.toneMappingExposure = 1.14; ctx.set.exposure = 1.14;
   layout(aspect);
 
-  let lifting = false;
+  let lifting = false, fading = false;
   const update = (t) => {
     const real = Math.max(0, t - last), dt = Math.min(real, 0.034); last = t;      // a slow frame must not skip a movement
     for (const a of [...anims]) {
       a.e += dt; const p = Math.min(1, Math.max(0, a.e / a.dur)), q = ease.inOut(p), o = a.it.o;
       if (picked?.it === a.it) a.to = near();
       o.position.lerpVectors(a.from.p, a.to.p, q); o.position.y += Math.sin(q * Math.PI) * a.arc; o.scale.setScalar(a.from.s + (a.to.s - a.from.s) * q); o.quaternion.slerpQuaternions(a.from.q, a.to.q, q);
-      if (p >= 1) { anims.splice(anims.indexOf(a), 1); if (a.then) a.then(); else if (picked?.it !== a.it) landed.push(a.it); if (!anims.length && landed.length) { for (const it of landed) loose(it.o, false); landed = []; layers.refresh(); } }
+      if (p >= 1) { anims.splice(anims.indexOf(a), 1); if (a.then) a.then(); else if (picked?.it !== a.it && !inSpread(a.it)) landed.push(a.it); if (!anims.length && landed.length) { for (const it of landed) loose(it.o, false); landed = []; layers.refresh(); } }
     }
+    const wantDark = spread ? 0.62 : 0; fading = Math.abs(wantDark - dark) > 0.004; dark = fading ? dark + (wantDark - dark) * (1 - Math.exp(-9 * dt)) : wantDark; veil.material.opacity = dark; veil.visible = dark > 0;
     // chosen tokens rise on a soft spring and sink back
     lifting = false; const busy = new Set([...anims.map((a) => a.it), ...landed]);
     for (const it of toks) {
@@ -228,9 +248,8 @@ export function build(ctx) {
     const k = (t - castAt) / 1.1; marl.pose(t, mood === 'glad' || mood === 'sad' ? mood : k < 1 ? 'cast' : mood, k);
   };
   // Nothing moving? Then 30 drawings a second are plenty for a breathing mage.
-  const draw = (t) => { if (!anims.length && !lifting && !force && t - drawn < 0.03 && t >= drawn) return; force = false; drawn = t; layers.draw(); };
+  const draw = (t) => { if (!anims.length && !lifting && !fading && !force && t - drawn < 0.03 && t >= drawn) return; force = false; drawn = t; layers.draw(); };
   const afford = (s) => { gold = new Set(s); for (const it of cards.values()) { const r = it.o.userData.rim, v = gold.has(it.id); if (r.visible !== v) { r.visible = v; if (!it.o.userData.loose) layers.touch(boxOf(it.o)); } } force = true; };
-  return { update, draw, wake: () => { force = true; }, layers, resize: (a) => { camera.clearViewOffset(); view = [0, 0, 1, 1]; layout(a); if (picked) set(picked.it.o, near()); force = true; }, sync, spots, showElders, afford, pick, setView, focus,
-    view: () => view, picked: () => picked?.id ?? null, tall: () => tall, cover: (v) => { covered = v; }, mood: (m) => { mood = m; }, choose: (s) => { chosen = new Set(s); force = true; }, busy: () => anims.length > 0 || lifting,
+  return { update, draw, wake: () => { force = true; }, layers, resize: (a) => { layout(a); if (spread) { const q = arrange(spread.cols).poses; [...spread.items].forEach((it, i) => { loose(it.o, true); set(it.o, q[i]); }); } if (picked) set(picked.it.o, near()); force = true; }, sync, spots, showElders, afford, pick, look, looking: () => spread?.items.size ?? 0, heads: () => (spread ? arrange(spread.cols).heads : []), picked: () => picked?.id ?? null, tall: () => tall, cover: (v) => { covered = v; }, mood: (m) => { mood = m; }, choose: (s) => { chosen = new Set(s); force = true; }, busy: () => anims.length > 0 || lifting,
     count: () => ({ tokens: toks.length, board: toks.filter((x) => x.at?.[0] === 'b').length, mine: toks.filter((x) => x.at?.[0] === '0').length, theirs: toks.filter((x) => x.at?.[0] === '1').length, market: [...cards.values()].filter((x) => x.at?.[0] === 'm').length, hands: [...cards.values()].filter((x) => x.at?.[1] === 'h').length }) };
 }

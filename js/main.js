@@ -16,7 +16,7 @@ const ICON = {
   one: '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="3" y="3" width="12" height="16" rx="2.500" opacity=".5"/><rect x="9" y="6" width="12" height="16" rx="2.500"/></svg>',
   nut: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M11 1h2v4h-2z"/><path d="M3 10c0-4 4-6 9-6s9 2 9 6z"/><path d="M5 12h14c0 6-4 9-7 11-3-2-7-5-7-11z" opacity=".7"/></svg>' };
 let g, stage, view, sel = [], mode = null, held = null, busy = false, level = 'sly', muted = false, run = 0, hits = {}, started = false;
-let card = null, zoomed = null, touch = false;      // the card in your hand right now, the part of the table you zoomed in on, and whether you use a finger
+let card = null, looking = null, touch = false;      // the card you picked up, whose bought cards you are looking through, and whether you use a finger
 // Who sits across the table: 'ai' (Marl), 'net' (a friend online) or 'pass' (a friend on this device)
 let vs = 'ai', seat = 0, net = null, wire = null;
 const ONLINE = !self.claude && !/claude/.test(location.hostname);      // claude.ai pages may not open direct links
@@ -45,10 +45,10 @@ function paint() {
       const n = q.tok[k], b = BASIC.includes(k) ? g.bonus(p, k) : 0, on = mine && n > 0 && (p ? g.phase === 'steal' && k !== 'W' : g.phase === 'discard');
       label(p + k, `${whose} ${TOKEN[k].many}: ${n}${b ? `, and ${b} off every price` : ''}`, on); hits[p + k].innerHTML = (n ? `<b>${n}</b>` : '') + (b ? `<i>+${b}</i>` : ''); hits[p + k].title = `${TOKEN[k].name}: ${n}${b ? `, +${b} from cards` : ''}`;
     }
-    for (const i of [0, 1, 2]) label(`${p}h${i}`, p || covered ? 'Hidden reserved card' : q.reserved[i] ? `Reserved: ${words(q.reserved[i])}` : 'Empty', !p && !covered && q.reserved[i] && zoomed === 'z0hand');
-    label(p + 'den', `${whose} bought cards: ${q.cards.length}`, true); hits[p + 'den'].innerHTML = q.cards.length ? `<b>${q.cards.length}</b>` : '';
+    for (const i of [0, 1, 2]) label(`${p}h${i}`, p || covered ? 'Hidden reserved card' : q.reserved[i] ? `Reserved: ${words(q.reserved[i])}` : 'Empty', !p && !covered && q.reserved[i]);
+    label(p + 'den', `${whose} bought cards: ${q.cards.length}`, q.cards.length + q.elders.length); hits[p + 'den'].innerHTML = q.cards.length ? `<b>${q.cards.length}</b>` : '';
   }
-  $('#back').hidden = !canBack(); $('#hits').classList.toggle('dim', !!card); sheet(); bar();
+  $('#back').hidden = !canBack(); $('#hits').classList.toggle('dim', !!card || looking != null); $('#hits').classList.toggle('off', looking != null); sheet(); captions(); bar();
 }
 const costWords = (c) => Object.entries(c).map(([k, n]) => `${n} ${n > 1 ? TOKEN[k].many : TOKEN[k].name.toLowerCase()}`).join(', ');
 const words = (id) => { const c = CARDS[id]; return `${NAMES[c.animal]}, ${c.pts} points${c.paws ? `, ${c.paws} paw prints` : ''}, costs ${costWords(c.cost)}${g.canBuy(id, 0) ? ', you can buy it' : ''}`; };
@@ -83,7 +83,7 @@ async function act(name, ...args) {
   if (busy) return;
   const fav = g.players[1].fav, was = g.turn;
   try { g[name](...args); } catch (e) { bar(e.message); return; }
-  sel = []; mode = held = card = null; busy = true; if (zoomed && !(g.phase === 'discard' && g.turn === 0)) zoom(null); plop(name === 'refill' ? 220 : name === 'buy' ? 420 : 320, name === 'refill' ? 5 : 2);
+  sel = []; mode = held = card = null; busy = true; lookAt(null); plop(name === 'refill' ? 220 : name === 'buy' ? 420 : 320, name === 'refill' ? 5 : 2);
   view.sync(g, name === 'refill' || name === 'discard' ? null : was); view.pick(null); save(); paint(); tell(name);
   if (g.players[1].fav > fav) speak('An acorn for me? Lovely.');
   const me = run; await wait(name === 'spendFavour' || name === 'discard' ? 300 : 900); if (me !== run) return;
@@ -93,7 +93,6 @@ function next() {
   paint();
   if (g.winner != null) return finish();
   if (g.turn === 1) return vs === 'ai' ? mageTurn() : vs === 'pass' ? handOver() : undefined;
-  if (g.phase === 'discard') return zoom('z0tok'); if (g.phase === 'steal') return zoom('z1tok');
   if (g.phase === 'elder') return ask();
   if (g.log.at(-1)?.kind === 'again' && g.log.at(-1).p === 0) bar('Extra turn! Go again.');
 }
@@ -111,38 +110,36 @@ function tapToken(i) {
   plop(500); paint();
 }
 function putBack(i) { const rest = sel.filter((x) => x !== i); sel = rest.length === 2 && !g.canTake(rest) ? [rest[0]] : rest; plop(300); paint(); }
-function reserve(src) { const k = g.board.flatMap((t, i) => (t === 'W' ? [i] : [])); if (k.length === 1) return act('reserve', src, k[0]); drop(); if (zoomed) zoom(null); mode = 'koi'; held = src; sel = []; paint(); }
+function reserve(src) { const k = g.board.flatMap((t, i) => (t === 'W' ? [i] : [])); if (k.length === 1) return act('reserve', src, k[0]); drop(); mode = 'koi'; held = src; sel = []; paint(); }
 
 // ---- left goes in, right goes back: the same everywhere
-function pickCard(id) { if (dlg.open) return; card = id; sel = []; view.pick(id); plop(420); paint(); }
+function pickCard(id) { if (dlg.open || !id) return; card = id; sel = []; view.pick(id); plop(420); paint(); }
 function drop() { if (!card) return; card = null; view.pick(null); paint(); }
-const canBack = () => !!(card || zoomed || sel.length || mode);
+const canBack = () => !!(card || looking != null || sel.length || mode);
 function back(e) {
   if (dlg.open) { if (dlg.dataset.shut) dlg.close(); return; }
   const at = e?.target?.closest?.('[data-k]')?.dataset.k, i = at?.[0] === 't' ? +at.slice(1) : -1;
+  if (looking != null) { plop(300); lookAt(null); return paint(); }
   if (card) { plop(300); return drop(); }
   if (mode) { mode = held = null; plop(300); return paint(); }
   if (sel.length) return putBack(sel.includes(i) ? i : sel.at(-1));
-  if (zoomed) zoom(null);
 }
 addEventListener('pointerdown', (e) => { touch = e.pointerType === 'touch'; }, true);
 addEventListener('contextmenu', (e) => { if (e.target.closest?.('input')) return; e.preventDefault(); back(e); });
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && !dlg.open) back(); });
 
-// Zoom: the picture is stretched while it moves, then drawn again sharp where it stops.
-let gliding = null;
-function zoom(name) {
-  if (name === zoomed && name) return paint();
-  const from = view.view(), to = view.focus(name), world = $('#world'), W = world.clientWidth, H = world.clientHeight;
-  zoomed = name; gliding?.cancel(); gliding = null; if (name) plop(260);
-  const x = Math.min(from[0], to[0]), y = Math.min(from[1], to[1]), s = Math.max(from[0] + from[2] - x, to[0] + to[2] - x, from[1] + from[3] - y, to[1] + to[3] - y), all = [x, y, s, s];
-  const lens = (r) => { const k = s / r[2]; return `translate(${-(r[0] - x) / s * W * k}px, ${-(r[1] - y) / s * H * k}px) scale(${k})`; };
-  const land = () => { gliding = null; world.classList.remove('gliding'); if (view.view().join() !== to.join()) view.setView(to); stage.redraw(); place(); };
-  paint();
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches || from.join() === to.join()) return land();
-  if (from.join() !== all.join()) view.setView(all); stage.redraw(); place(); world.classList.add('gliding');
-  const a = gliding = world.animate([{ transform: lens(from) }, { transform: lens(to) }], { duration: 380, easing: 'cubic-bezier(.4,0,.2,1)', fill: 'forwards' });
-  a.onfinish = () => { if (gliding !== a) return; land(); a.cancel(); };
+// Left click on a player's bought cards: the pile comes up to you, one column per colour, with what each colour is worth.
+let columns = [];
+function lookAt(p) {
+  if (p == null) { if (looking != null) { looking = null; view.look(null); } return; }
+  const q = g.players[p]; if (card) drop(); sel = []; looking = p; plop(420);
+  columns = [...BASIC, 'none'].map((c) => ({ c, ids: q.cards.filter((x) => x.col === c).map((x) => x.id) })).filter((x) => x.ids.length); if (q.elders.length) columns.push({ c: 'elder', ids: [...q.elders] });
+  view.look(p, columns.map((x) => x.ids)); paint();
+}
+function captions() {
+  const el = $('#look'); el.hidden = looking == null; if (el.hidden) return;
+  const p = looking, heads = view.heads();
+  el.innerHTML = `<h2>${p ? `${foe()}'s cards` : 'Your cards'}</h2>` + columns.map(({ c }, i) => { const h = heads[i], pts = g.colour(p, c); return `<div style="left:${h.x * 100}%;top:${h.y * 100}%;width:${h.w * 100}%">${c === 'none' ? '<b>No colour</b>' : c === 'elder' ? '<b>Elders</b>' : `<b>${TOKEN[c].name} +${g.bonus(p, c)}</b><span>${pts}/10 points</span>`}</div>`; }).join('');
 }
 
 // ---- dialogs
@@ -169,16 +166,8 @@ const elderText = (e) => `${e.pts} points${e.ab.length ? `, ${ABILITY[e.ab[0]][0
 function ask() {
   if (g.phase === 'elder') { open('<h2>An elder joins you</h2><p>Your paw prints caught their eye. Choose one.</p>', false); pickRow(g.elders, (b, id) => { b.append(copyOf(art.face(id)), elderText(ELDERS[id])); }, (id) => act('elder', id)); }
 }
-function collection(p) {
-  const q = g.players[p]; open(`<h2>${p ? `${foe()}'s cards` : 'Your cards'}</h2>`);
-  for (const c of [...BASIC, 'none']) { const l = q.cards.filter((x) => x.col === c); if (!l.length) continue; const h = document.createElement('p'), f = document.createElement('div'); h.innerHTML = c === 'none' ? '<b>No colour</b>' : `<b>${TOKEN[c].name}</b>: ${g.bonus(p, c)} off, ${g.colour(p, c)} of 10 points`; f.className = 'fan'; l.forEach((x) => f.append(copyOf(art.face(x.id)))); dlg.append(h, f); }
-  if (q.elders.length) { const f = document.createElement('div'); f.className = 'fan'; q.elders.forEach((e) => f.append(copyOf(art.face(e)))); dlg.append('Elders', f); }
-  if (!q.cards.length) dlg.append(p ? 'Nothing yet.' : 'Nothing yet. Buy a card and its colour makes later ones cheaper.');
-  if (p && q.reserved.length) { const n = document.createElement('p'); n.textContent = `Also hiding ${q.reserved.length} reserved card${q.reserved.length > 1 ? 's' : ''}.`; dlg.append(n); }
-  const r = document.createElement('div'); r.className = 'row'; r.innerHTML = '<button class="btn" data-x>Close</button>'; dlg.append(r); r.firstChild.onclick = () => dlg.close();
-}
 function elderSheet() { open('<h2>The elders</h2><p>Reach 3 paw prints and you choose one of these. Reach 6 and you choose another.</p>'); const f = document.createElement('div'); f.className = 'pick'; g.elders.forEach((id) => { const b = document.createElement('div'); b.append(copyOf(art.face(id)), elderText(ELDERS[id])); b.style.width = '108px'; f.append(b); }); dlg.append(f); const r = document.createElement('div'); r.className = 'row'; r.innerHTML = '<button class="btn">Close</button>'; r.firstChild.onclick = () => dlg.close(); dlg.append(r); }
-const RULES = `<p><b>Left click goes in, right click goes back.</b> Left picks up a token or a card, or zooms in on a tray, the pond or the cards. Right puts it back, or zooms out. The Escape key does the same as a right click. On a touch screen, tap to go in and use the Back button.</p><p><b>Win</b> at the end of your turn with 20 points, 10 paw prints, or 10 points in one colour.</p><p><b>Each turn, do one of these:</b></p><ul><li><b>Gather</b> 1 to 3 tokens that touch in a straight line, with no gap or koi between them. Three alike, or both lotuses, gives your rival an acorn.</li><li><b>Reserve</b> a card and take a koi. A koi stands in for any token. Hold up to 3 reserved cards: they stand beside your tray.</li><li><b>Buy</b> a card. Its colour takes 1 off that token in every later price. A gold rim means you can afford it.</li></ul><p><b>Before that, if you like:</b> spend acorns to take any one token each, then refill the pond from the bag, which gives your rival an acorn.</p><p>Paw prints 3 and 6 each bring an elder. You can keep 10 tokens at the end of a turn.</p>
+const RULES = `<p><b>Left click goes in, right click goes back.</b> Left picks up a token or a card, or opens a player's pile of bought cards. Right puts it back. The Escape key does the same as a right click. On a touch screen, tap to go in and use the Back button.</p><p><b>Win</b> at the end of your turn with 20 points, 10 paw prints, or 10 points in one colour.</p><p><b>Each turn, do one of these:</b></p><ul><li><b>Gather</b> 1 to 3 tokens that touch in a straight line, with no gap or koi between them. Three alike, or both lotuses, gives your rival an acorn.</li><li><b>Reserve</b> a card and take a koi. A koi stands in for any token. Hold up to 3 reserved cards: they stand beside your tray.</li><li><b>Buy</b> a card. Its colour takes 1 off that token in every later price. A gold rim means you can afford it.</li></ul><p><b>Before that, if you like:</b> spend acorns to take any one token each, then refill the pond from the bag, which gives your rival an acorn.</p><p>Paw prints 3 and 6 each bring an elder. You can keep 10 tokens at the end of a turn.</p>
 <p><b>Signs on cards</b></p><ul>${Object.values(ABILITY).map(([n, t], i) => `<li><canvas width="60" height="60" data-sign="${Object.keys(ABILITY)[i]}" style="width:26px;vertical-align:middle"></canvas> <b>${n}.</b> ${t}</li>`).join('')}</ul>`;
 const signs = () => dlg.querySelectorAll('[data-sign]').forEach((c) => art.sign(c.getContext('2d'), c.dataset.sign, 30, 30, 26));
 function rules() { open(`<h2>How to play</h2>${RULES}<div class="row"><button class="btn go" id="ok">Got it</button></div>`); signs(); $('#ok').onclick = () => dlg.close(); }
@@ -229,7 +218,7 @@ function hear(m) {
   busy = true; paint(); const id = run; setTimeout(() => { if (id !== run) return; busy = false; next(); }, 900);
 }
 function handOver() {
-  g = new Game(0, flip(g.toJSON())); seat = 1 - seat; busy = true; card = null; if (zoomed) zoom(null); document.body.classList.add('hide'); view.cover(true); view.sync(g, null, true); save(); paint();
+  g = new Game(0, flip(g.toJSON())); seat = 1 - seat; busy = true; card = null; lookAt(null); document.body.classList.add('hide'); view.cover(true); view.sync(g, null, true); save(); paint();
   open(`<h2>Pass to ${me0()}</h2><p>${foe()} has finished. Hand over the device when you're ready.</p><div class="row"><button class="btn go" id="go">I'm ${me0()}</button></div>`, false);
   $('#go').onclick = () => { document.body.classList.remove('hide'); view.cover(false); view.sync(g, null, true); busy = false; dlg.close(); next(); };
 }
@@ -246,7 +235,7 @@ function rivalMoved(name) {
   view.sync(g, name === 'refill' || name === 'discard' ? null : 1); plop(name === 'refill' ? 220 : 260, name === 'refill' ? 5 : 2); save(); paint();
 }
 async function mageTurn() {
-  const me = run; busy = true; if (zoomed === 'z0tok' || zoomed === 'z1tok') zoom(null); view.mood('think'); paint(); await wait(900);
+  const me = run; busy = true; view.mood('think'); paint(); await wait(900);
   while (me === run && g.turn === 1 && g.winner == null) {
     const m = think(g, level === 'gentle' ? 11 : 0); g[m[0]](...m.slice(1)); rivalMoved(m[0]); await wait(m[0] === 'discard' ? 150 : 1700);
   }
@@ -256,7 +245,7 @@ async function mageTurn() {
 // ---- starting up
 function start(fresh, saved) {
   run++; started = true; busy = false; sel = []; mode = held = null; if (dlg.open) dlg.close(); speak('', 0); g = fresh ? new Game((Math.random() * 2 ** 31) | 0) : new Game(0, saved);
-  card = null; if (zoomed) zoom(null); view.mood('idle'); document.body.classList.remove('hide'); view.cover(false); view.pick(null); view.sync(g, null, !fresh); if (fresh && vs === 'net') { net.epoch++; tell('', 'new'); } save(); paint(); if (!fresh) return;
+  card = null; lookAt(null); view.mood('idle'); document.body.classList.remove('hide'); view.cover(false); view.pick(null); view.sync(g, null, !fresh); if (fresh && vs === 'net') { net.epoch++; tell('', 'new'); } save(); paint(); if (!fresh) return;
   busy = true; paint(); const me = run; speak(g.turn ? 'My pond, my first move.' : 'After you, guest.'); setTimeout(() => { if (me === run) { busy = false; next(); } }, 1700);
 }
 function place() {
@@ -268,24 +257,22 @@ function place() {
 async function boot() {
   const layer = $('#hits');
   const hit = (k, fn) => { const b = document.createElement('button'); b.dataset.k = k; b.onclick = fn; layer.append(b); hits[k] = b; };
-  // whole areas first, so the things on them stay on top
-  for (const [k, t] of [['zmarket', 'the cards'], ['zpond', 'the pond'], ['z1tok', "your rival's tokens"], ['z1hand', "your rival's reserved cards"], ['z0tok', 'your tokens'], ['z0hand', 'your reserved cards'], ['zmage', 'your rival']]) { hit(k, () => { if (card) return drop(); zoom(k); }); hits[k].setAttribute('aria-label', `Zoom in on ${t}`); hits[k].className = 'zone'; }
   for (const l of [3, 2, 1]) { hit('d' + l, () => pickCard('deck' + l)); for (let i = 0; i < { 1: 5, 2: 4, 3: 3 }[l]; i++) hit(`m${l}${i}`, () => { const id = g.market[l][i]; if (id) pickCard(id); }); }
   hit('elders', elderSheet); hits.elders.setAttribute('aria-label', 'The elders'); for (let i = 0; i < 25; i++) hit('t' + i, () => tapToken(i));
-  for (const p of [1, 0]) { for (const k of KINDS) { hit(p + k, () => act(p ? 'steal' : 'discard', k)); hits[p + k].className = p ? 'lane far' : 'lane'; } for (const i of [0, 1, 2]) hit(`${p}h${i}`, () => pickCard(g.players[0].reserved[i])); hit(p + 'den', () => collection(p)); hits[p + 'den'].className = 'den'; }
+  for (const p of [1, 0]) { for (const k of KINDS) { hit(p + k, () => act(p ? 'steal' : 'discard', k)); hits[p + k].className = p ? 'lane far' : 'lane'; } for (const i of [0, 1, 2]) hit(`${p}h${i}`, () => pickCard(g.players[0].reserved[i])); hit(p + 'den', () => lookAt(p)); hits[p + 'den'].className = 'den'; }
   $('#back').onclick = () => back(); $('#menu').onclick = menu;
   const old = store.get(), hot = window.claude?.hot; if (old) { level = old.level ?? level; muted = !!old.muted; if (['net', 'pass'].includes(old.vs)) { vs = old.vs; seat = old.seat ? 1 : 0; net = old.net ?? null; } if (vs === 'net' && !(ONLINE && net?.epoch)) vs = 'ai'; }
   try {
     await art.loadArt();
-    g = old?.g ? new Game(0, old.g) : new Game(7); view = { choose() {}, afford() {}, showElders() {}, pick() {} }; paint();
+    g = old?.g ? new Game(0, old.g) : new Game(7); view = { choose() {}, afford() {}, showElders() {}, pick() {}, look() {} }; paint();
     stage = await mountStage({ scene: table, canvas: $('#clay'), overrides: { art }, maxPixels: 4.2e6, sharp: 0.75, antialias: true });
   } catch (e) { $('#note').textContent = `The 3D table could not start here (${e.message}). Try a browser with WebGL turned on.`; return; }
   view = stage.live; view.sync(g, null, true); stage.play(); $('#load').style.opacity = 0; setTimeout(() => $('#load').remove(), 450);
-  place(); new ResizeObserver(() => requestAnimationFrame(() => { gliding?.cancel(); gliding = null; $('#world').classList.remove('gliding'); if (zoomed) { view.setView(view.focus(zoomed)); } place(); })).observe($('#stage')); hot?.snapshot?.(() => ({ g, level, muted, vs, seat, net }));
+  place(); new ResizeObserver(() => requestAnimationFrame(() => { place(); captions(); })).observe($('#stage')); hot?.snapshot?.(() => ({ g, level, muted, vs, seat, net }));
   const live = () => !!g && g.winner == null && (g.moves > 0 || !!net?.epoch); busy = true; paint(); busy = false; bar('Welcome to the pond.'); dlg.addEventListener('close', () => { if (!started) hello(live()); }); 
   const code = ONLINE && /^#join-([a-z0-9]{4,16})$/.exec(location.hash)?.[1];
   if (code && !(live() && vs === 'net' && net.code === code)) join(code); else hello(live());
   addEventListener('hashchange', () => { if (/^#join-/.test(location.hash)) location.reload(); });
-  self.pond = { get net() { return net; }, get wire() { return wire; }, get g() { return g; }, set g(v) { g = v; }, stage, view, zoom, back, get zoomed() { return zoomed; }, get sel() { return sel; }, get card() { return card; }, paint, act, next, start };
+  self.pond = { get net() { return net; }, get wire() { return wire; }, get g() { return g; }, set g(v) { g = v; }, stage, view, back, lookAt, get looking() { return looking; }, get sel() { return sel; }, get card() { return card; }, paint, act, next, start };
 }
 boot();

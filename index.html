@@ -17,15 +17,17 @@ button{font-size:16px;color:var(--ink);border:0;cursor:pointer;-webkit-tap-highl
 .who{font:800 20px/1.1 Grandstander,sans-serif;padding-top:3px}.goals{display:flex;gap:14px}.goal{display:flex;align-items:center;gap:5px;white-space:nowrap;font-size:14px}.goal .n{font-size:22px;line-height:1;padding-top:4px}
 .goal svg{width:20px;height:20px;flex:none}
 #rival{position:absolute;left:12px;top:12px;display:flex;gap:16px;align-items:center;background:var(--pond);color:#fdf3dc;border-radius:18px;padding:8px 16px;box-shadow:0 4px 0 #143d44}
-#menu{position:absolute;right:12px;top:12px}#back{position:absolute;left:12px;top:70px}
+#menu{position:absolute;right:12px;top:12px;z-index:1}#back{z-index:1;position:absolute;left:12px;top:70px}
 #foot{display:grid;grid-template-columns:auto minmax(0,1fr);height:66px;background:var(--moss)}
 #you{display:flex;gap:16px;align-items:center;background:var(--sand);padding:4px 24px 4px 18px;border-radius:0 24px 24px 0}
-#stage{position:relative;overflow:hidden;background:#a8d3c4}#stage::after{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(circle at 50% 50%,#0000 45%,#0002 100%)}#world{position:absolute;inset:0;transform-origin:0 0}#world.gliding{pointer-events:none;will-change:transform}#clay{position:absolute;inset:0;width:100%;height:100%;display:block}
-#hits button{position:absolute;background:none;border-radius:10px;padding:0;touch-action:manipulation}#hits button:disabled{pointer-events:none}#hits .zone{cursor:zoom-in;border-radius:18px}
-@media(hover:hover){#hits button:enabled:hover{box-shadow:inset 0 0 0 3px #fff7e4cc}#hits .zone:hover{box-shadow:inset 0 0 0 2px #fff7e488}}
+#stage{position:relative;overflow:hidden;background:#a8d3c4}#stage::after{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(circle at 50% 50%,#0000 45%,#0002 100%)}#world{position:absolute;inset:0}#hits.off{display:none}
+#look{position:absolute;inset:0;pointer-events:none;color:#fff7e4;text-align:center}#look h2{position:absolute;inset-inline:0;top:14px;font-size:30px;line-height:1.1}#look div{position:absolute;transform:translate(-50%,calc(-100% - 6px));display:grid;font-size:14px;line-height:1.2}#look b{font-size:17px;line-height:1.1}
+#clay{position:absolute;inset:0;width:100%;height:100%;display:block}
+#hits button{position:absolute;background:none;border-radius:10px;padding:0;touch-action:manipulation}#hits button:disabled{pointer-events:none}
+@media(hover:hover){#hits button:enabled:hover{box-shadow:inset 0 0 0 3px #fff7e4cc}}
 #hits .lane,#hits .den{display:flex;align-items:flex-end;justify-content:center;gap:2px}#hits .lane:enabled{box-shadow:inset 0 0 0 3px var(--gold)}
 .lane b,.lane i,.den b{font:800 clamp(12px,1.15vw,17px)/1 Grandstander,sans-serif;padding:4px 5px 1px;border-radius:8px;background:#fff7e4;color:var(--ink)}.lane i{background:var(--ink);color:#fff7e4}#hits .far{flex-direction:column;align-items:center;justify-content:flex-end;gap:1px}.far b,.far i{padding:3px 4px 0}dialog:focus-visible{outline:none}
-#hits.dim button{box-shadow:none!important;outline:none}#hits.dim b,#hits.dim i{visibility:hidden}#sheet{position:absolute;left:52%;top:50%;transform:translateY(-50%);width:min(400px,44%);max-height:calc(100% - 32px);overflow:auto;background:var(--sand);border-radius:28px;padding:22px;box-shadow:0 8px 0 #b99a63,0 20px 50px #0006}#sheet h2{font-size:32px;line-height:1.05;margin-bottom:8px}#sheet p+p{margin-top:8px}[hidden]{display:none!important}
+#hits.dim button{box-shadow:none!important;outline:none}#hits.dim b,#hits.dim i{visibility:hidden}#sheet{position:absolute;left:48%;top:50%;transform:translateY(-50%);width:min(400px,44%);max-height:calc(100% - 32px);overflow:auto;background:var(--sand);border-radius:28px;padding:22px;box-shadow:0 8px 0 #b99a63,0 20px 50px #0006}#sheet h2{font-size:32px;line-height:1.05;margin-bottom:8px}#sheet p+p{margin-top:8px}[hidden]{display:none!important}
 #bar{display:flex;align-items:center;justify-content:center;gap:12px;color:#fff;padding:4px 16px 8px;font-size:18px;line-height:1.2}#bar .btn{flex:none}
 #bubble{position:absolute;transform:translate(0,-50%);background:#fff7e4;border-radius:18px;padding:8px 14px 6px;max-width:250px;font:700 16px/1.25 Grandstander,sans-serif;box-shadow:0 4px 0 #0002;pointer-events:none}
 #bubble::before{content:"";position:absolute;left:-9px;top:50%;margin-top:-9px;border:9px solid transparent;border-left:0;border-right-color:#fff7e4}#bubble.left::before{left:auto;right:-9px;transform:scaleX(-1)}
@@ -40,14 +42,14 @@ dialog::backdrop{background:#12302ecc}dialog h2{font-size:30px;line-height:1.05;
  #foot{grid-template-columns:none;grid-template-rows:38px 62px;height:100px}#you{border-radius:0;justify-content:space-between;padding:2px 12px}.goals{gap:12px}.goal{font-size:13px;gap:3px}.goal .n{font-size:18px}.goal svg{width:16px;height:16px}.who{font-size:17px}
  #rival{left:8px;top:8px;gap:10px;padding:6px 10px;border-radius:14px}#menu{right:8px;top:8px;padding-inline:10px;font-size:14px;min-height:40px}#back{left:8px;top:54px}#bar{padding:3px 8px 8px}#bar .btn{font-size:15px}#bubble{font-size:14px;max-width:170px;padding:6px 10px 4px;line-height:1.15}
  dialog{padding:18px}dialog h2{font-size:25px}}
-@media(max-aspect-ratio:1/1){#hits .lane{flex-direction:column;align-items:center;justify-content:flex-end;gap:1px}.lane b,.lane i{padding:3px 4px 0}#sheet{left:8px;right:8px;width:auto;top:auto;bottom:10px;transform:none;padding:16px 18px;max-height:46%}#sheet h2{font-size:25px}#sheet .row{margin-top:12px}}
+@media(max-aspect-ratio:1/1){#look h2{top:64px;font-size:24px}#look div{font-size:13px}#look b{font-size:15px}#hits .lane{flex-direction:column;align-items:center;justify-content:flex-end;gap:1px}.lane b,.lane i{padding:3px 4px 0}#sheet{left:8px;right:8px;width:auto;top:auto;bottom:10px;transform:none;padding:16px 18px;max-height:46%}#sheet h2{font-size:25px}#sheet .row{margin-top:12px}}
 </style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.162.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.162.0/examples/jsm/"}}</script>
 </head><body>
 <div id="app">
  <main id="stage"><div id="world"><canvas id="clay" role="img" aria-label="A clay table: a pond of tokens, rows of animal cards, a tray for each player, and Marl the axolotl mage facing you"></canvas><div id="hits"></div></div>
   <section id="rival" aria-label="Your rival's score"></section><button class="btn" id="menu">Menu</button><button class="btn" id="back" hidden>Back</button>
-  <div id="bubble" hidden></div><aside id="sheet" hidden aria-label="The card you picked"></aside>
+  <div id="bubble" hidden></div><div id="look" hidden></div><aside id="sheet" hidden aria-label="The card you picked"></aside>
   <div id="load"><img src="img/tokR.webp" alt=""><h1>Marl's Pond</h1><p id="note">Rolling out the clay…</p></div></main>
  <div id="foot"><section id="you" aria-label="Your score"></section><div id="bar" aria-live="polite"></div></div>
 </div>

@@ -8,7 +8,7 @@ A two-player strategy game on a 3D clay table. Gather pebbles, leaves and dew fr
 
 ## Controls
 
-Left click goes in: it picks up a token or a card, or zooms in on a tray, the pond or the cards. Right click goes back: it puts the thing down, or zooms out. Escape does the same as a right click. On a touch screen, tap to go in and use the Back button.
+Left click goes in: it picks up a token or a card, or opens a player's pile of bought cards. Right click goes back: it puts things where they were. Escape does the same as a right click. On a touch screen, tap to go in and use the Back button.
 
 ## Run it
 
