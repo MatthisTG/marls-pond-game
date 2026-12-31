@@ -3,11 +3,12 @@
 import { tokens, mage } from './pieces.js';
 import { CARDS } from './cards.js';
 import { SPIRAL } from './logic.js';
+import { layered, MOVES } from './layers.js';
 
 const SKY = 0xa8d3c4;
-export const meta = { size: [1280, 640], fps: 12, seconds: 6, loop: false, still: 0, light: 'morning',
+export const meta = { size: [1280, 640], fps: 120, seconds: 6, loop: false, still: 0, light: 'morning',
   set: { backdrop: SKY, size: 10, back: 5.2, shadowSize: 7.6 }, fastClay: true,
-  lens: { blur: 0, smooth: false, vignette: 0.16, grain: 0.012 } }      // no lens blur: the cards have to be read;
+  lens: false }      // no lens: the cards have to be read, and it costs a full screen of work per frame;
 
 const PITCH = 0.82, CW = 0.98, CH = CW * 500 / 360, STEP = 1.1, ROWZ = { 3: -1.62, 2: 0, 1: 1.62 }, TILT = 0.5;
 
@@ -15,6 +16,10 @@ export function build(ctx) {
   const { THREE, kit, scene, camera, aspect, set, art } = { ...ctx, art: ctx.meta.art };
   const { sd, op, piece, clay, ease } = kit;
   const fast = (c, o = {}) => clay(c, { fast: true, vertexColors: true, ...o });
+  const layers = layered({ THREE, renderer: ctx.renderer, scene, camera });
+  // What is moving right now is drawn every frame; everything at rest is part of the still picture.
+  const moves = (o) => { o.traverse((m) => { m.layers.set(MOVES); const u = m.material?.userData?.clay; if (u) u.uClayBoil.value = 0; }); return o; };
+  const loose = (o, on, shade = !on) => { if (!!o.userData.loose === on) return; o.userData.loose = on; layers.refresh(); o.traverse((m) => { m.layers.set(on ? MOVES : 0); if (m.isMesh && m !== o.userData.rim && !m.userData.face) m.castShadow = shade; }); };
   const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
   // ---- the pond board
@@ -35,7 +40,7 @@ export function build(ctx) {
   const faceGeo = new THREE.PlaneGeometry(CW - 0.02, CH - 0.02), tex = {};
   const material = (key, make) => tex[key] ??= (() => { const t = new THREE.CanvasTexture(make()); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return new THREE.MeshStandardMaterial({ map: t, roughness: 0.85, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 0.16 }); })();
   const makeCard = (key, make) => {
-    const g = new THREE.Group(), s = slab.clone(), f = new THREE.Mesh(faceGeo, material(key, make)); f.position.z = 0.047; f.receiveShadow = true;
+    const g = new THREE.Group(), s = slab.clone(), f = new THREE.Mesh(faceGeo, material(key, make)); f.position.z = 0.047; f.receiveShadow = true; f.userData.face = true;
     const r = slab.clone(); r.material = goldMat; r.scale.set(1.075, 1.055, 0.8); r.position.z = -0.012; r.visible = false; r.castShadow = false;
     g.add(s, f, r); g.userData.rim = r; g.rotation.x = -Math.PI / 2 + TILT; return g;
   };
@@ -47,7 +52,7 @@ export function build(ctx) {
   for (const l of [1, 2, 3]) { const g = new THREE.Group(); for (let k = 0; k < 3; k++) { const c = makeCard('b' + l, () => art.back(l)); c.position.set(k * -0.02, k * 0.07, k * 0.035); g.add(c); } g.position.copy(slot(l, -1)); market.add(g); deckG[l] = g; }
 
   // ---- the mage, his acorns, and the bank around the table
-  const marl = mage({ THREE, kit }); scene.add(marl.root);
+  const marl = mage({ THREE, kit }); scene.add(moves(marl.root)); marl.root.traverse((m) => { m.receiveShadow = false; });      // he moves, the stored shadows don't
   const nut = new THREE.Group();
   nut.add(piece(op.blend(0.02, sd.ellipsoid(0, 0.15, 0, 0.13, 0.15, 0.13), sd.drop(0, 0.07, 0, 0.03, 0.01, 0.01)), [-0.17, -0.02, -0.17, 0.17, 0.33, 0.17], 0xd39a4a, { seed: 45, detail: 70, dents: 0, material: { shine: 0.6 } }),
     piece(op.blend(0.02, sd.ellipsoid(0, 0.27, 0, 0.165, 0.085, 0.165), sd.capsule([0, 0.32, 0], [0.03, 0.42, 0], 0.025, 0.02)), [-0.2, 0.15, -0.2, 0.2, 0.47, 0.2], 0x6b4527, { seed: 46, detail: 70, dents: 2, floor: null }));
@@ -76,16 +81,16 @@ export function build(ctx) {
       scatter([[reed, -4.9, -4.1, 1.2], [reed, -5.6, -3.7, 0.95, 2], [reed, -4.2, -4.6, 1.35, 1], [rock, -3.4, -3.9, 1.2, 1], [tuft, -2.6, -3.7, 1.4], [tuft, -5.2, -3.2, 1.2, 1], [reed, 5.4, -4.2, 1.3, 1], [reed, 6.1, -3.8, 1, 2], [rock, 4.6, -3.7, 1.3, 2], [lily, 5.7, -2.9, 1, 1], [tuft, 3.5, -4, 1.3], [tuft, 6.4, 1.2, 1.3], [rock, 6.6, 2.6, 0.9], [lily, -6.7, 2.4, 0.9, 2], [tuft, -6.6, 1.2, 1.2, 2], [lily, 0.55, 2.7, 0.75, 4], [rock, 0.6, 1.7, 0.45], [tuft, -7.1, -2, 1.3], [rock, 7.3, -1, 1.1]]);
     }
     nuts.forEach((n, i) => { if (n.userData.at != null) n.position.copy(nutSpot(n.userData.at, n.userData.i ?? i)); });
-    camera.updateMatrixWorld(); scene.updateMatrixWorld(true);
+    camera.updateMatrixWorld(); scene.updateMatrixWorld(true); layers.refresh();
   };
 
   // ---- moving things, one pose at a time
-  let now = 0, anims = [], mood = 'idle', castAt = -9, chosen = new Set(), over = null, gold = new Set();
-  const fly = (o, to, { dur = 0.6, wait = 0, arc = 1.1, shrink = false, then = null, from = null } = {}) => { anims = anims.filter((a) => a.o !== o); if (from) o.position.copy(from); anims.push({ o, from: o.position.clone(), to, t0: now + wait, dur, arc, shrink, s: o.userData.size ?? 1, then }); };
+  let now = 0, landed = [], anims = [], mood = 'idle', castAt = -9, chosen = new Set(), gold = new Set();
+  const fly = (o, to, { dur = 0.6, wait = 0, arc = 1.1, shrink = false, then = null, from = null } = {}) => { anims = anims.filter((a) => a.o !== o); if (from) o.position.copy(from); loose(o, true); anims.push({ o, from: o.position.clone(), to, t0: now + wait, dur, arc, shrink, s: o.userData.size ?? 1, then }); };
   const seat = (who, parent) => { const p = who === 0 ? V(0, 1.6, tall ? 7.4 : 4.6) : marl.root.position.clone().add(V(0, 1.9, 0.8)); return parent.worldToLocal(p); };
   const onBoard = Array(25).fill(null), onMarket = { 1: [], 2: [], 3: [] };
   const sync = (g, who = null, instant = false) => {
-    if (who === 1) castAt = now;
+    if (who === 1) castAt = now; layers.refresh();
     let n = 0;
     for (const i of SPIRAL) {
       const k = g.board[i], old = onBoard[i];
@@ -118,7 +123,7 @@ export function build(ctx) {
   };
   // the four elders stand as one small fan of cards at the end of the top row
   const elders = new THREE.Group(); elders.position.copy(slot(3, 3)); elders.position.x += STEP / 2; market.add(elders);
-  const showElders = (ids) => { elders.clear(); ids.forEach((id, i) => { const c = makeCard(id, () => art.face(id)), n = i - (ids.length - 1) / 2; c.scale.setScalar(0.6); c.position.set(n * 0.5 + 0.05, i * 0.035 + 0.02, Math.abs(n) * 0.07); c.rotation.z = -n * 0.13; elders.add(c); }); };
+  let shown = ''; const showElders = (ids) => { if (shown === ids.join()) return; shown = ids.join(); layers.refresh(); elders.clear(); ids.forEach((id, i) => { const c = makeCard(id, () => art.face(id)), n = i - (ids.length - 1) / 2; c.scale.setScalar(0.6); c.position.set(n * 0.5 + 0.05, i * 0.035 + 0.02, Math.abs(n) * 0.07); c.rotation.z = -n * 0.13; elders.add(c); }); };
 
   set.exposure = 1.14; ctx.renderer.toneMappingExposure = 1.14;
   layout(aspect);
@@ -127,12 +132,15 @@ export function build(ctx) {
     for (const a of [...anims]) {
       const p = Math.min(1, Math.max(0, (t - a.t0) / a.dur)); if (t < a.t0 && a.arc === 0) { a.o.visible = false; continue; } a.o.visible = true;
       const q = a.arc === 0 ? p * p : ease.inOut(p); a.o.position.lerpVectors(a.from, a.to, q); a.o.position.y += Math.sin(q * Math.PI) * a.arc; if (a.shrink) a.o.scale.setScalar(a.s * (1 - 0.75 * q));
-      if (p >= 1) { anims.splice(anims.indexOf(a), 1); a.then?.(); }
+      if (p >= 1) { anims.splice(anims.indexOf(a), 1); a.then?.(); landed.push(a.o); if (!anims.length) { for (const o of landed) loose(o, false); landed = []; layers.refresh(); } }
     }
-    const busy = new Set(anims.map((a) => a.o));
-    onBoard.forEach((o, i) => { if (!o || busy.has(o)) return; const up = chosen.has(i) ? 0.42 + Math.sin(t * 7 + i) * 0.03 : over === 't' + i ? 0.12 : 0; o.position.y = 0.17 + up; o.scale.setScalar(0.98 * (chosen.has(i) ? 1.14 : 1)); });
-    for (const l of [1, 2, 3]) onMarket[l].forEach((o, i) => { if (!o || busy.has(o)) return; const s = slot(l, i), h = over === `m${l}${i}` ? 0.16 : 0; o.position.set(s.x, s.y + h, s.z + h * 0.6); o.userData.rim.visible = gold.has(o.userData.id); });
+    const busy = new Set([...anims.map((a) => a.o), ...landed]);
+    onBoard.forEach((o, i) => { if (!o || busy.has(o)) return; const up = chosen.has(i) ? 0.42 + Math.sin(t * 7 + i) * 0.03 : 0; loose(o, chosen.has(i), true); o.position.y = 0.17 + up; o.scale.setScalar(0.98 * (chosen.has(i) ? 1.14 : 1)); });
+    for (const l of [1, 2, 3]) onMarket[l].forEach((o, i) => { if (!o || busy.has(o)) return; const s = slot(l, i), can = gold.has(o.userData.id); o.position.copy(s); if (o.userData.rim.visible !== can) { o.userData.rim.visible = can; layers.refresh(); } });
     const k = (t - castAt) / 1.1; marl.pose(t, mood === 'glad' || mood === 'sad' ? mood : k < 1 ? 'cast' : mood, k);
   };
-  return { update, resize: layout, sync, spots, showElders, mood: (m) => { mood = m; }, choose: (s) => { chosen = new Set(s); }, hover: (k) => { over = k; }, afford: (s) => { gold = new Set(s); }, busy: () => anims.length > 0 };
+  // Nothing flying? Then 30 drawings a second are plenty for a breathing mage.
+  let drawn = -9; const draw = (t) => { if (!anims.length && t - drawn < 0.03 && t >= drawn && !force) return; force = false; drawn = t; layers.draw(); };
+  let force = true; const wake = () => { force = true; };
+  return { update, draw, wake, layers, resize: (a) => { layout(a); wake(); }, sync, spots, showElders, mood: (m) => { mood = m; }, choose: (s) => { wake(); chosen = new Set(s); }, afford: (s) => { gold = new Set(s); }, busy: () => anims.length > 0 };
 }

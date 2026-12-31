@@ -81,7 +81,7 @@ export async function createStage(mod, { renderer, width, height, headless = fal
     const w = seconds - Math.floor(seconds / meta.seconds) * meta.seconds;
     return w >= meta.seconds ? 0 : w;
   };
-  const render = () => { if (lens) lens.render(clock.frame); else renderer.render(scene, camera); };
+  const render = () => { if (live.draw) live.draw(clock.t); /* Marl's Pond draws in layers */ else if (lens) lens.render(clock.frame); else renderer.render(scene, camera); };
   const pose = () => { live.update?.(clock.t, clock.frame, clock); renderer.shadowMap.needsUpdate = true; };
 
   const poseAt = (seconds) => {

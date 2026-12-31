@@ -222,14 +222,14 @@ function place() {
 }
 async function boot() {
   const layer = $('#hits');
-  const hit = (k, fn) => { const b = document.createElement('button'); b.onclick = fn; b.onpointerenter = b.onfocus = () => view.hover(k); b.onpointerleave = b.onblur = () => view.hover(null); layer.append(b); hits[k] = b; };
+  const hit = (k, fn) => { const b = document.createElement('button'); b.onclick = fn; layer.append(b); hits[k] = b; };
   for (const l of [3, 2, 1]) { hit('d' + l, () => deckSheet(l)); for (let i = 0; i < { 1: 5, 2: 4, 3: 3 }[l]; i++) hit(`m${l}${i}`, () => { const id = g.market[l][i]; if (id) cardSheet(id); }); }
   hit('elders', elderSheet); hits.elders.setAttribute('aria-label', 'The elders'); for (let i = 0; i < 25; i++) hit('t' + i, () => tapToken(i));
   const old = store.get(), hot = window.claude?.hot; if (old) { level = old.level ?? level; muted = !!old.muted; if (['net', 'pass'].includes(old.vs)) { vs = old.vs; seat = old.seat ? 1 : 0; net = old.net ?? null; } if (vs === 'net' && !(ONLINE && net?.epoch)) vs = 'ai'; }
   try {
     await art.loadArt();
-    g = old?.g ? new Game(0, old.g) : new Game(7); view = { choose() {}, afford() {}, showElders() {}, hover() {} }; paint();
-    stage = await mountStage({ scene: table, canvas: $('#clay'), overrides: { art }, maxPixels: 4.2e6, sharp: 0.75 });
+    g = old?.g ? new Game(0, old.g) : new Game(7); view = { choose() {}, afford() {}, showElders() {}, }; paint();
+    stage = await mountStage({ scene: table, canvas: $('#clay'), overrides: { art }, maxPixels: 4.2e6, sharp: 0.75, antialias: true });
   } catch (e) { $('#note').textContent = `The 3D table could not start here (${e.message}). Try a browser with WebGL turned on.`; return; }
   view = stage.live; view.sync(g, null, true); stage.play(); $('#load').style.opacity = 0; setTimeout(() => $('#load').remove(), 450);
   place(); new ResizeObserver(() => requestAnimationFrame(place)).observe($('#stage')); hot?.snapshot?.(() => ({ g, level, muted, vs, seat, net }));

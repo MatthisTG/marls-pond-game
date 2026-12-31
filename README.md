@@ -18,6 +18,7 @@ It is a static site with no build step. Serve the folder over http, for example 
 | `js/ai.js` | Marl's thinking |
 | `js/net.js` | The online link between two browsers |
 | `js/scene.js`, `js/pieces.js`, `js/cardart.js` | The clay table, tokens, mage and card faces |
+| `js/layers.js` | Draws the still table once and only the moving pieces each frame |
 | `js/main.js` | Panels, input and turns |
 
 ## Credits
